@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.vscode/
+*_cache/
+.coverage
+uv.lock
+*.dist
+*.build
+
+# Virtual environments
+.venv
+
+# 
+c.bin
+c.dist/
