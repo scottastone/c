@@ -75,143 +75,167 @@ def check_for_glob_error(expression):
     return None
 
 
-def main(args_list=None):
-    if args_list is None:
-        args = sys.argv[1:]
-    else:
-        args = args_list
-
-    verbose = False
-    expression_parts = []
-
-    for arg in args:
-        if arg in ("--help", "-h"):
-            print("usage: c.py [-h] [--version] [-v] expression")
-            print("\nc calculator")
-            print("\npositional arguments:")
-            print("  expression  Math expression to evaluate")
-            print("\noptions:")
-            print("  -h, --help  show this help message and exit")
-            print("  --version   show program's version number and exit")
-            print("  -v, --verbose Show evaluation steps")
-            return
-        elif arg == "--version":
-            prog = sys.argv[0] if sys.argv else "c.py"
-            import os
-
-            print(f"{os.path.basename(prog)} 0.1.0")
-            return
-        elif arg in ("-v", "--verbose"):
-            verbose = True
-        else:
-            expression_parts.append(arg)
-
-    expression_parts = reconstruct_globs(expression_parts)
-
-    if not expression_parts:
-        print("Usage: c <expression>")
-        return
-
-    raw_expression = " ".join(expression_parts)
-    expression = raw_expression.replace(" ", "").replace("^", "**")
-
+def evaluate_expression(expression, verbose=False):
+    from rich import print
     import re
 
     expression = re.sub(r"(\d)i\b", r"\1j", expression)
     expression = re.sub(r"(?<![a-zA-Z])i\b", "1j", expression)
 
+    if verbose:
+        import ast
+        import operator
+        import math
+
+        class VerboseEvaluator(ast.NodeVisitor):
+            def __init__(self):
+                self.ops = {
+                    ast.Add: operator.add,
+                    ast.Sub: operator.sub,
+                    ast.Mult: operator.mul,
+                    ast.Div: operator.truediv,
+                    ast.Pow: operator.pow,
+                    ast.USub: operator.neg,
+                    ast.UAdd: operator.pos,
+                    ast.BitXor: operator.xor,
+                    ast.BitOr: operator.or_,
+                    ast.BitAnd: operator.and_,
+                    ast.FloorDiv: operator.floordiv,
+                    ast.Mod: operator.mod,
+                }
+                self.op_syms = {
+                    ast.Add: "+",
+                    ast.Sub: "-",
+                    ast.Mult: "*",
+                    ast.Div: "/",
+                    ast.Pow: "**",
+                    ast.USub: "-",
+                    ast.UAdd: "+",
+                    ast.BitXor: "^",
+                    ast.BitOr: "|",
+                    ast.BitAnd: "&",
+                    ast.FloorDiv: "//",
+                    ast.Mod: "%",
+                }
+
+            def visit_BinOp(self, node):
+                left_val = self.visit(node.left)
+                right_val = self.visit(node.right)
+                op_type = type(node.op)
+                if op_type in self.ops:
+                    res = self.ops[op_type](left_val, right_val)
+                    l_str = format_result(left_val)
+                    r_str = format_result(right_val)
+                    res_str = format_result(res)
+                    print(
+                        f"{l_str} {self.op_syms.get(op_type, '?')} {r_str} = {res_str}"
+                    )
+                    return res
+                raise ValueError(f"Unknown operator: {op_type}")
+
+            def visit_UnaryOp(self, node):
+                operand = self.visit(node.operand)
+                op_type = type(node.op)
+                if op_type in self.ops:
+                    res = self.ops[op_type](operand)
+                    op_str = format_result(operand)
+                    res_str = format_result(res)
+                    print(f"{self.op_syms.get(op_type, '?')}{op_str} = {res_str}")
+                    return res
+                raise ValueError(f"Unknown unary operator: {op_type}")
+
+            def visit_Call(self, node):
+                if isinstance(node.func, ast.Name):
+                    func_name = node.func.id
+                else:
+                    return self.generic_visit(node)
+
+                args = [self.visit(arg) for arg in node.args]
+                if hasattr(math, func_name):
+                    res = getattr(math, func_name)(*args)
+                    args_str = ", ".join(format_result(a) for a in args)
+                    print(f"{func_name}({args_str}) = {format_result(res)}")
+                    return res
+                raise ValueError(f"Unknown function: {func_name}")
+
+            def visit_Constant(self, node):
+                return node.value
+
+            def evaluate(self, expr):
+                return self.visit(ast.parse(expr, mode="eval").body)
+
+        VerboseEvaluator().evaluate(expression)
+    else:
+        import math
+
+        eval_ns = {}
+        eval_ns.update(math.__dict__)
+        print(format_result(eval(expression, eval_ns)))
+
+
+def repl(verbose=False):
+    from rich import print
+    import readline
+    import atexit
+    import os
+
+    histfile = os.path.expanduser("~/.c_history")
     try:
-        if verbose:
-            import ast
-            import operator
-            import math
+        readline.read_history_file(histfile)
+        readline.set_history_length(1000)
+    except (FileNotFoundError, OSError):
+        pass
 
-            class VerboseEvaluator(ast.NodeVisitor):
-                def __init__(self):
-                    self.ops = {
-                        ast.Add: operator.add,
-                        ast.Sub: operator.sub,
-                        ast.Mult: operator.mul,
-                        ast.Div: operator.truediv,
-                        ast.Pow: operator.pow,
-                        ast.USub: operator.neg,
-                        ast.UAdd: operator.pos,
-                        ast.BitXor: operator.xor,
-                        ast.BitOr: operator.or_,
-                        ast.BitAnd: operator.and_,
-                        ast.FloorDiv: operator.floordiv,
-                        ast.Mod: operator.mod,
-                    }
-                    self.op_syms = {
-                        ast.Add: "+",
-                        ast.Sub: "-",
-                        ast.Mult: "*",
-                        ast.Div: "/",
-                        ast.Pow: "**",
-                        ast.USub: "-",
-                        ast.UAdd: "+",
-                        ast.BitXor: "^",
-                        ast.BitOr: "|",
-                        ast.BitAnd: "&",
-                        ast.FloorDiv: "//",
-                        ast.Mod: "%",
-                    }
+    atexit.register(readline.write_history_file, histfile)
+    print("(c)alculator shell. Type [bold]'exit'[/bold] to quit.")
+    while True:
+        try:
+            line = input(">>> ")
+            if not line.strip():
+                continue
+            if line.strip().lower() in ("exit", "quit"):
+                break
 
-                def visit_BinOp(self, node):
-                    left = self.visit(node.left)
-                    right = self.visit(node.right)
-                    op_type = type(node.op)
-                    if op_type in self.ops:
-                        res = self.ops[op_type](left, right)
-                        l_str = format_result(left)
-                        r_str = format_result(right)
-                        res_str = format_result(res)
-                        print(
-                            f"{l_str} {self.op_syms.get(op_type, '?')} {r_str} = {res_str}"
-                        )
-                        return res
-                    raise ValueError(f"Unknown operator: {op_type}")
+            expr = line.replace("^", "**")
+            evaluate_expression(expr, verbose)
 
-                def visit_UnaryOp(self, node):
-                    op = self.visit(node.operand)
-                    op_type = type(node.op)
-                    if op_type in self.ops:
-                        res = self.ops[op_type](op)
-                        op_str = format_result(op)
-                        res_str = format_result(res)
-                        print(f"{self.op_syms.get(op_type, '?')}{op_str} = {res_str}")
-                        return res
-                    raise ValueError(f"Unknown unary operator: {op_type}")
+        except (EOFError, KeyboardInterrupt):
+            print("\nGoodbye!")
+            break
+        except Exception as e:
+            print(f"Error: {e}")
 
-                def visit_Call(self, node):
-                    if isinstance(node.func, ast.Name):
-                        name = node.func.id
-                    else:
-                        return self.generic_visit(node)
 
-                    args = [self.visit(arg) for arg in node.args]
-                    if hasattr(math, name):
-                        res = getattr(math, name)(*args)
-                        args_str = ", ".join(format_result(a) for a in args)
-                        print(f"{name}({args_str}) = {format_result(res)}")
-                        return res
-                    raise ValueError(f"Unknown function: {name}")
+def main(args_list=None):
+    import argparse
 
-                def visit_Constant(self, node):
-                    return node.value
+    parser = argparse.ArgumentParser(description="c calculator", prog="c.py")
+    parser.add_argument(
+        "expression",
+        nargs="*",
+        help="Math expression to evaluate or 'shell' used for REPL",
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Show evaluation steps"
+    )
+    parser.add_argument("--version", action="version", version="%(prog)s 0.1.0")
 
-                def evaluate(self, expr):
-                    return self.visit(ast.parse(expr, mode="eval").body)
+    args = parser.parse_args(args_list)
 
-            VerboseEvaluator().evaluate(expression)
+    if not args.expression:
+        parser.print_help()
+        return
 
-        else:
-            import math
+    if len(args.expression) == 1 and args.expression[0].lower() in ("shell", "repl"):
+        repl(args.verbose)
+        return
 
-            eval_ns = {}
-            eval_ns.update(math.__dict__)
-            print(format_result(eval(expression, eval_ns)))
+    expression_parts = reconstruct_globs(args.expression)
+    raw_expression = " ".join(expression_parts)
+    expression = raw_expression.replace(" ", "").replace("^", "**")
 
+    try:
+        evaluate_expression(expression, args.verbose)
     except Exception as e:
         print(f"Error: {e}")
         hint = check_for_glob_error(" ".join(expression_parts))

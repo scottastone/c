@@ -178,5 +178,24 @@ def test_version_flag():
 def test_help_flag():
     output = run_calc(["--help"])
     assert "usage: c.py" in output
-    assert "Math expression to evaluate" in output
-    assert "options:" in output
+
+
+def test_repl_mode():
+    from unittest.mock import patch
+
+    # Mock inputs: 2+2, exit
+    with patch("builtins.input", side_effect=["2+2", "exit"]):
+        output = run_calc(["repl"])
+        assert "(c)alculator shell" in output
+        assert "4" in output
+
+    # Mock EOF
+    with patch("builtins.input", side_effect=EOFError):
+        output = run_calc(["shell"])
+        assert "Goodbye!" in output
+
+    # Mock multiple inputs
+    with patch("builtins.input", side_effect=["10/2", "3*3", "exit"]):
+        output = run_calc(["repl"])
+        assert "5" in output
+        assert "9" in output

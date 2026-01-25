@@ -118,9 +118,10 @@ def build() -> None:
         "run",
         "nuitka",
         # Optimizations
-        "--standalone",  # Folder mode (fastest startup, avoids onefile unpacking)
+        "--standalone",  # Folder mode (faster startup, avoids onefile unpacking)
         "--lto=yes",  # Link Time Optimization (slower build, faster code)
         "--python-flag=no_docstrings",  # Strip docstrings
+        "--python-flag=-S",
         # Build config
         "--remove-output",  # Clean temp build directory
         "--assume-yes-for-downloads",  # Auto-download ccache/depends if needed
