@@ -187,23 +187,38 @@ def repl(verbose=False):
         pass
 
     atexit.register(readline.write_history_file, histfile)
-    print("(c)alculator shell. Type [bold]'exit'[/bold] to quit.")
+    print(
+        "[bold red]c[/bold red]alculator shell. Type [bold]'exit'[/bold] to quit, or [bold]'verbose'[/bold] for verbose output."
+    )
     while True:
         try:
             line = input(">>> ")
             if not line.strip():
                 continue
             if line.strip().lower() in ("exit", "quit"):
+                print("goodbye!")
                 break
+            if line.strip().lower() == "verbose":
+                verbose = not verbose
+                print(f"Verbose mode is now {'on' if verbose else 'off'}")
+                continue
+            if line.strip().lower() == "help":
+                print("This is the [bold red]c[/bold red]alculator shell.")
+                print(
+                    "Enter a math equation like [bold]'2 + 2'[/bold] to see the output."
+                )
+                print("Type [bold]'exit'[/bold] or [bold]'quit'[/bold] to quit.")
+                print("Type [bold]'verbose'[/bold] to toggle verbose mode.")
+                continue
 
             expr = line.replace("^", "**")
             evaluate_expression(expr, verbose)
 
         except (EOFError, KeyboardInterrupt):
-            print("\nGoodbye!")
+            print("\ngoodbye!")
             break
         except Exception as e:
-            print(f"Error: {e}")
+            print(f"error: {e}")
 
 
 def main(args_list=None):
